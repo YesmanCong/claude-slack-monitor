@@ -10,19 +10,13 @@ A long-running Claude Code session that receives your Slack DMs, mentions and Gi
 
 ## 效果
 
-下面是设置页的样子（演示数据）：左栏是 poller 状态和一条消息经过的环节，右栏是最近收到的消息。
+监控会话在 Claude app 里收到一条推送后的汇报：哪些已回复、派给了哪个 session、哪条放上了待办看板等你拍板，每条消息对上了哪件在跟的事。右侧是 slack-todo 侧栏，显示 poller 状态和今天的收发统计。
 
-**设置**：接收渠道还差哪一步、收哪些来源、什么时候推。
+![Claude app 里监控会话的汇报和 slack-todo 侧栏](docs/images/claude-app.png)
 
-![设置页：接收渠道、来源和推送时间](docs/images/settings-set.png)
+设置页（演示数据）：收到、推给 Claude、被过滤、替你发出的条数，按时间和 channel 的分布，以及 Claude 替你发出的每一条消息。
 
-**规则**：每类消息自动处理、放上看板问你、只告诉你一声还是婉拒，以及 Claude 自己维护的动态规则。
-
-![规则页：每类消息的处理方式](docs/images/settings-rules.png)
-
-**记录**：收到、推给 Claude、被过滤、替你发出的条数，按时间和 channel 的分布，以及 Claude 替你发出的每一条消息。
-
-![记录页：收发统计和代发的消息](docs/images/settings-log.png)
+![设置页的记录页签：收发统计和代发的消息](docs/images/settings-log.png)
 
 ## 组成
 
