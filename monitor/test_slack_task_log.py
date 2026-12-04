@@ -4,7 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
-spec = importlib.util.spec_from_file_location("slack_task_log", Path(__file__).parent / ".claude/hooks/slack_task_log.py")
+spec = importlib.util.spec_from_file_location("slack_task_log", Path(__file__).resolve().parents[1] / ".claude/hooks/slack_task_log.py")
 task_log = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(task_log)
 

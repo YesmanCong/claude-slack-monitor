@@ -1,6 +1,6 @@
-// 自检：发送前把裸 URL 包成 <url>；发出后记的那一行日志。跑法：node slack_send.test.mjs
+// 自检：发送前把裸 URL 包成 <url>；回 thread 前挑出没读过的消息；发出后记的那一行日志。跑法：node slack_send.test.mjs
 import assert from "node:assert/strict";
-import { buildMessage, linkifyBareUrls, sentLogEntry } from "./slack_send.mjs";
+import { buildMessage, formatReply, linkifyBareUrls, repliesAfter, sentLogEntry } from "./slack_send.mjs";
 
 const pr = "https://github.com/acme/shop-api/pull/6610";
 
@@ -46,5 +46,18 @@ assert.deepEqual(
     ts: "1700000001.000000", permalink: "https://x.slack.com/p1", body: "正文", files: ["a.png"], session: undefined },
 );
 assert.equal(sentLogEntry({ channel: "C0123ABCD", update: "1700000001.000000", files: [] }, "改", { ts: "1700000001.000000" }, null, at).action, "update");
+
+// 回 thread 前：只留比 --seen 新的；每页都带回来的首条不重复；不带 --seen 时整个 thread 都算没读过。
+const thread = [
+  { ts: "1700000000.000000", user: "U0AAAAAAA", text: "首条" },
+  { ts: "1700000002.000000", user: "U0BBBBBBB", text: "第二条回复", files: [{ name: "a.png" }] },
+  { ts: "1700000000.000000", user: "U0AAAAAAA", text: "首条" },
+  { ts: "1700000001.000000", bot_id: "B0CCCCCCC", text: "第一条回复" },
+];
+assert.deepEqual(repliesAfter(thread, undefined).map((m) => m.ts), ["1700000000.000000", "1700000001.000000", "1700000002.000000"]);
+assert.deepEqual(repliesAfter(thread, "1700000001.000000").map((m) => m.ts), ["1700000002.000000"]);
+assert.deepEqual(repliesAfter(thread, "1700000002.000000"), []);
+assert.equal(formatReply(thread[1]), "[1700000002.000000] <@U0BBBBBBB>: 第二条回复 (files: a.png)");
+assert.equal(formatReply(thread[3]), "[1700000001.000000] B0CCCCCCC: 第一条回复");
 
 console.log("ok");

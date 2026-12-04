@@ -51,7 +51,10 @@ export function toItem(evt) {
   // Bot messages (e.g. GitHub) carry their content in blocks; text can be empty while markdown has it.
   const text = evt.text || evt.markdown || "";
   const mineSelfMention = sender.id === MY_USER_ID && text.includes(`<@${MY_USER_ID}`);
-  if (!(ch.isIm || ch.isMpim || evt.isMentioningMe || ch.id === GITHUB_DM || mineSelfMention)) return null;
+  // Agent-sent messages often write a group mention as <@S…>, which Slack does not flag as mentioning me.
+  const myGroupMention = (process.env.SLACK_MY_GROUP_IDS || "").split(",").filter(Boolean)
+    .some((id) => text.includes(`<!subteam^${id}`) || text.includes(`<@${id}`));
+  if (!(ch.isIm || ch.isMpim || evt.isMentioningMe || ch.id === GITHUB_DM || mineSelfMention || myGroupMention)) return null;
   if (evt.subtype && SKIP_SUBTYPES.has(evt.subtype)) return null;
   return {
     source: sourceOf(ch),
@@ -78,7 +81,7 @@ async function main() {
   const { GabrielClient, FileStateStore } = await import("gabriel-slack");
   const client = GabrielClient.fromCookie({
     cookieD: cookie,
-    stateStore: new FileStateStore({ dir: fileURLToPath(new URL("./.gabriel-state", import.meta.url)) }),
+    stateStore: new FileStateStore({ dir: fileURLToPath(new URL("../data/.gabriel-state", import.meta.url)) }),
     // 我 @ 自己是写给 Claude 的话，所以要收到自己发的消息；自己普通消息和 Claude 代发的回复由 Python 丢掉。
     loopGuard: { includeSelfMessages: true },
     logger: scrubbingLogger(scrub),

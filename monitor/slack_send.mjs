@@ -1,6 +1,9 @@
 // 以用户本人的网页版 Slack 会话发一条代发消息：顶部一行灰色小字标出是 agent 代发（identity.agent_reply_header），下面是正文。
 // 正文从 stdin 读，按 Slack 的 markdown block 渲染；用法：
-//   node slack_send.mjs --channel D0123ABCD [--thread 1700000000.000000] < body.md
+//   node slack_send.mjs --channel D0123ABCD < body.md                                  （新起一条）
+//   node slack_send.mjs --channel D0123ABCD --thread 1700000000.000000 [--seen <ts>] < body.md
+//     （回 thread：thread 里有比 --seen 新的消息时把它们打到 stdout、不发送、退出码 1；
+//       读完带上最新那条的 ts 作 --seen 重发。不带 --seen 时整个 thread 都算没读过）
 //   node slack_send.mjs --channel D0123ABCD --update <要改的那条 ts> < body.md   （改自己发过的一条）
 //   node slack_send.mjs --channel D0123ABCD [--thread ...] --file a.png [--file b.png] < body.md
 //     （正文发完再把文件传到同一个 channel / thread；--file 可重复，不能和 --update 一起用）
@@ -15,7 +18,7 @@ import {
 } from "./slack_common.mjs";
 
 const DEFAULT_HEADER = "Auto-reply from agent";
-const ACTIVITY_LOG = new URL("./slack-activity-log.jsonl", import.meta.url);
+const ACTIVITY_LOG = new URL("../data/slack-activity-log.jsonl", import.meta.url);
 // markdown block 单块上限 12000 字符，超出就拆成几块。
 const MARKDOWN_BLOCK_MAX = 12000;
 const FILE_SIZE_MAX = 50 << 20;
@@ -33,15 +36,17 @@ function parseArgs(argv) {
     const [name, value] = [argv[i], argv[i + 1]];
     if (name === "--channel") args.channel = value;
     else if (name === "--thread") args.thread = value;
+    else if (name === "--seen") args.seen = value;
     else if (name === "--update" || name === "--edit") args.update = value;
     else if (name === "--file") args.files.push(checkedFile(value));
     else throw new Error(`unknown argument ${name}`);
   }
   if (!/^[CDG][A-Z0-9]{6,}$/.test(args.channel ?? "")) throw new Error("--channel must be a Slack channel id like D0123ABCD");
-  for (const key of ["thread", "update"]) {
+  for (const key of ["thread", "update", "seen"]) {
     if (args[key] !== undefined && !/^\d{10}\.\d{6}$/.test(args[key])) throw new Error(`--${key} must be a Slack ts like 1700000000.000000`);
   }
   if (args.update && args.files.length > 0) throw new Error("--file cannot be combined with --update");
+  if (args.seen && !args.thread) throw new Error("--seen needs --thread");
   return args;
 }
 
@@ -119,6 +124,31 @@ export function buildMessage(body, prefix, header) {
   };
 }
 
+// thread 里比 seen 新的消息，从旧到新、每条一次。ts 是定长的，字符串比较就是时间先后。
+export function repliesAfter(messages, seen) {
+  const byTs = new Map(messages.map((m) => [m.ts, m]));
+  return [...byTs.values()].filter((m) => !seen || m.ts > seen).sort((a, b) => (a.ts < b.ts ? -1 : 1));
+}
+
+export function formatReply(message) {
+  const author = message.user ? `<@${message.user}>` : (message.username ?? message.bot_id ?? "unknown");
+  const files = (message.files ?? []).map((f) => f.name).filter(Boolean);
+  return `[${message.ts}] ${author}: ${message.text ?? ""}${files.length ? ` (files: ${files.join(", ")})` : ""}`;
+}
+
+export async function fetchRepliesAfter(core, channel, thread, seen) {
+  const messages = [];
+  let cursor;
+  do {
+    const page = await core.callWebApi("conversations.replies", {
+      channel, ts: thread, limit: 200, ...(seen ? { oldest: seen } : {}), ...(cursor ? { cursor } : {}),
+    });
+    messages.push(...(page.messages ?? []));
+    cursor = page.response_metadata?.next_cursor;
+  } while (cursor);
+  return repliesAfter(messages, seen);
+}
+
 export function sentLogEntry(args, body, posted, permalink, now = new Date()) {
   return {
     at: new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 19),
@@ -146,7 +176,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const body = readFileSync(0, "utf8").trim();
   if (body === "") throw new Error("message body on stdin is empty");
-  const config = JSON.parse(readFileSync(new URL("./slack-poller-config.json", import.meta.url), "utf8"));
+  const config = JSON.parse(readFileSync(new URL("../data/slack-poller-config.json", import.meta.url), "utf8"));
   const prefix = config.identity?.agent_reply_prefixes?.[0];
   if (!prefix) throw new Error("identity.agent_reply_prefixes is empty in slack-poller-config.json");
   const header = config.identity?.agent_reply_header || DEFAULT_HEADER;
@@ -162,6 +192,13 @@ async function main() {
   });
   try {
     await core.initialize();
+    if (args.thread && !args.update) {
+      const unread = await fetchRepliesAfter(core, args.channel, args.thread, args.seen);
+      if (unread.length > 0) {
+        process.stdout.write(unread.map(formatReply).join("\n") + "\n");
+        throw new Error(`没有发送：thread 里有 ${unread.length} 条还没读的消息（见上）。确认没人回过同一件事后，加 --seen ${unread.at(-1).ts} 重发`);
+      }
+    }
     const { blocks, text } = buildMessage(body, prefix, header);
     const posted = args.update
       ? await core.callWebApi("chat.update", { channel: args.channel, ts: args.update, text, blocks: JSON.stringify(blocks) })
