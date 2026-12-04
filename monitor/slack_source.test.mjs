@@ -48,6 +48,13 @@ assert.equal(it.channel_name, "DM: me");
 // 我在频道里发的普通消息（没 @ 自己、没被别人 @）：不收。
 assert.equal(toItem(ev({ channel: { id: "CPZ", name: "proj-demo" }, sender: { id: "UME000001" }, ts: "4.0", text: "随便说一句" })), null);
 
+// @ 我所在的组：正规写法和 agent 写成的 <@S…> 都收，别的组不收。
+process.env.SLACK_MY_GROUP_IDS = "SGROUP001";
+assert.equal(toItem(ev({ channel: { id: "C03", name: "oncall" }, sender: { id: "U9" }, ts: "4.1", text: "<!subteam^SGROUP001> 看看" })).source, "mention");
+assert.equal(toItem(ev({ channel: { id: "C03", name: "oncall" }, sender: { id: "U9" }, ts: "4.2", text: "<@SGROUP001> 帮忙看看" })).source, "mention");
+assert.equal(toItem(ev({ channel: { id: "C03", name: "oncall" }, sender: { id: "U9" }, ts: "4.3", text: "<!subteam^SOTHER001> 看看" })), null);
+delete process.env.SLACK_MY_GROUP_IDS;
+
 // 系统消息（加入频道）：不收。
 assert.equal(toItem(ev({ channel: { id: "CPZ" }, isMentioningMe: true, subtype: "channel_join", ts: "5.0", text: "x" })), null);
 

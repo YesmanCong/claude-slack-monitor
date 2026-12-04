@@ -4,7 +4,8 @@
     "team_domain": "",
     "agent_reply_prefixes": ["[Claude 😼]:", "[Claude :smirk_cat:]:"],
     "agent_reply_header": ":smirk_cat: Auto-reply from agent",
-    "claude_app_user_id": ""
+    "claude_app_user_id": "",
+    "my_group_ids": []
   },
   "notification_dms": {
     "github": "",

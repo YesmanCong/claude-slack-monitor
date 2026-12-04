@@ -8,7 +8,7 @@ import {
   defaultWebSocketFactory, guardedWebSocket, makeScrubber, readCookieFromKeychain, scrubbingLogger,
 } from "./slack_common.mjs";
 
-const ACTIVITY_LOG = new URL("./slack-activity-log.jsonl", import.meta.url);
+const ACTIVITY_LOG = new URL("../data/slack-activity-log.jsonl", import.meta.url);
 
 export function localIso(ts) {
   const date = new Date(Number(ts) * 1000);
@@ -48,7 +48,7 @@ export function logEntry(match, body, channelName) {
 async function main() {
   const day = process.argv[2] ?? localIso(Date.now() / 1000).slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error("日期要写成 YYYY-MM-DD");
-  const config = JSON.parse(readFileSync(new URL("./slack-poller-config.json", import.meta.url), "utf8"));
+  const config = JSON.parse(readFileSync(new URL("../data/slack-poller-config.json", import.meta.url), "utf8"));
   const { my_user_id: me, agent_reply_prefixes: prefixes = [], agent_reply_header: header = "" } = config.identity ?? {};
   if (!me || prefixes.length === 0) throw new Error("slack-poller-config.json 的 identity 里没有 my_user_id 或 agent_reply_prefixes");
 

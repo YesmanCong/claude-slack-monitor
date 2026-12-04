@@ -1,4 +1,4 @@
-"""自检：approve 例外、设置页表单校验、记录页统计、动态规则改动记录。跑法：python3 -I -m unittest test_slack_poller"""
+"""自检：approve 例外、设置页表单校验、记录页统计、动态规则改动记录。跑法：在 monitor/ 里 python3 -m unittest test_slack_poller"""
 import datetime as dt
 import json
 import sys
@@ -184,3 +184,31 @@ class RuleChangeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SessionStallTest(unittest.TestCase):
+    push = dt.datetime(2026, 12, 3, 13, 43, 0)
+
+    def test_waiting_push_counts_minutes_until_the_session_picks_it_up(self):
+        now = self.push + dt.timedelta(minutes=12)
+        self.assertEqual(poller.stalled_minutes(self.push, None, now), 12)
+        self.assertEqual(poller.stalled_minutes(self.push, self.push - dt.timedelta(hours=1), now), 12)
+        self.assertEqual(poller.stalled_minutes(self.push, self.push + dt.timedelta(seconds=5), now), 0)
+        self.assertEqual(poller.stalled_minutes(None, None, now), 0)
+
+    def test_alerts_once_per_push_and_clears_after_catch_up(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(poller, "CONSUMED_PATH", Path(tmp) / "consumed"), \
+                patch.object(poller, "status", {"last_push": "2026-12-03 13:43:00", "last_error": None}), \
+                patch.object(poller, "stall_alerted_for", [None]), \
+                patch.object(poller.subprocess, "run") as notify:
+            poller.CONSUMED_PATH.write_text("2026-12-03T13:00:00\n")
+            poller.alert_if_session_stalled(self.push + dt.timedelta(minutes=5))
+            notify.assert_not_called()
+            poller.alert_if_session_stalled(self.push + dt.timedelta(minutes=11))
+            poller.alert_if_session_stalled(self.push + dt.timedelta(minutes=30))
+            self.assertEqual(notify.call_count, 1)
+            self.assertTrue(poller.status["last_error"].startswith(poller.STALL_ERROR_PREFIX))
+            poller.CONSUMED_PATH.write_text("2026-12-03T15:15:51\n")
+            poller.alert_if_session_stalled(self.push + dt.timedelta(minutes=95))
+            self.assertIsNone(poller.status["last_error"])
